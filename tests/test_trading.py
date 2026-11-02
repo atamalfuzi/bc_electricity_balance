@@ -93,6 +93,21 @@ def test_day_ahead_inputs_use_only_earlier_days():
     assert changed[trading.DAY_AHEAD[:4]].equals(x[trading.DAY_AHEAD[:4]])  # the day's own flows are never used
 
 
+def test_day_ahead_water_waits_three_months_for_published_hydro_output():
+    months = pd.period_range("2012-01", "2024-07", freq="M")
+    b = pd.DataFrame({"hydro": 1000.0}, index=months)
+    b.loc["2024-07", "hydro"] = 5000.0  # the latest month published, far from usual
+    f = hourly(pd.date_range("2024-06-01", "2024-11-30 23:00", freq="h"), 0.0)
+    bp = pd.DataFrame(1.0, index=f.index, columns=["demand", "demand_forecast", "hydro", "wind"])
+    temperature = pd.Series(10.0, index=pd.date_range("2024-05-01", "2024-12-31"))
+    x = trading.frame(f, bp, b, temperature)
+    by_month = x.groupby(x.start.dt.to_period("M"))[["bc_water_known", "bc_water"]].first()
+    high = (11 * 1000 + 5000) / 12000 * 100
+    assert np.allclose(by_month.bc_water_known, [100, 100, 100, 100, high, high])  # from October; carried to November
+    assert np.allclose(by_month.bc_water, [100, 100, high, high, high, high])  # the same-hour drivers: from August
+    assert "bc_water_known" in trading.DAY_AHEAD and "bc_water" not in trading.DAY_AHEAD
+
+
 def test_usual_is_the_training_average_for_the_month_and_hour():
     train = pd.DataFrame({"month": [1, 1, 1, 2], "hour": [5.0, 5.0, 6.0, 5.0], "mw": [100.0, 300.0, 50.0, 7.0]})
     test = pd.DataFrame({"month": [1, 1, 3], "hour": [5.0, 6.0, 5.0]})

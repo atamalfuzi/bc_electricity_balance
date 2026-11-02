@@ -124,7 +124,8 @@ DRIVERS = {"bc_water": "BC hydro output, past 12 months", "bpat_hydro": "Bonnevi
            "temperature": "Vancouver temperature", "hour": "Hour of the day", "weekday": "Day of the week",
            "season_sin": "Time of year (sine)", "season_cos": "Time of year (cosine)"}
 DAY_AHEAD = ["same_hour_yesterday", "same_hour_last_week", "yesterday_mean", "yesterday_last", "bpat_demand_forecast",
-             "bpat_hydro_yesterday", "bpat_wind_yesterday", "temperature", "bc_water"] + CALENDAR
+             "bpat_hydro_yesterday", "bpat_wind_yesterday", "temperature", "bc_water_known"] + CALENDAR
+WATER_LAG = 3  # months: Statistics Canada's table reached July 2026 by late October, and a forecast has only that
 
 
 def day_ahead_inputs(d):
@@ -144,16 +145,19 @@ def day_ahead_inputs(d):
 
 def frame(f, bp, b, temperature):
     """One row per hour: the flow into BC, Bonneville's demand, demand forecast and output, BC's water (hydro output
-    over the 12 months to the month before, % of the 2013-2022 average, carried past the latest published month),
-    Vancouver's daily temperature and the calendar, plus the day-ahead inputs."""
+    over 12 months, % of the 2013-2022 average, carried past the latest published month), Vancouver's daily temperature
+    and the calendar, plus the day-ahead inputs. BC's water is the 12 months to the month before for the same-hour
+    drivers (bc_water), and to WATER_LAG months before for the day-ahead forecast (bc_water_known), which has only what
+    is published by then."""
     d = pd.DataFrame({"mw": f.mw, "start": balance.hour_start(f)}).join(
         bp[["demand", "demand_forecast", "hydro", "wind"]].add_prefix("bpat_"), how="inner")
     year = b.hydro.rolling(12).sum()
-    water = (year / year.loc["2013-12":"2022-12"].mean()).shift(1) * 100
     month = d.start.dt.to_period("M")
-    water = water.reindex(pd.period_range(water.index.min(), month.max(), freq="M")).ffill()
+    water = (year / year.loc["2013-12":"2022-12"].mean() * 100).reindex(
+        pd.period_range(year.index.min(), month.max(), freq="M")).ffill()
     angle = 2 * np.pi * d.start.dt.day_of_year / 365.25
-    d = d.assign(bc_water=water.reindex(month).to_numpy(),
+    d = d.assign(bc_water=water.shift(1).reindex(month).to_numpy(),
+                 bc_water_known=water.shift(WATER_LAG).reindex(month).to_numpy(),
                  temperature=temperature.reindex(d.start.dt.normalize()).to_numpy(),
                  hour=d.start.dt.hour.astype(float), weekday=d.start.dt.day_of_week.astype(float), month=d.start.dt.month,
                  season_sin=np.sin(angle), season_cos=np.cos(angle), year=d.start.dt.year)
@@ -396,7 +400,7 @@ def main():
                  "Forecasts made at midnight for the next 24 hours; each year forecast by models trained only on the "
                  "years before",
                  "Inputs: yesterday's flows and Bonneville output, Bonneville's demand forecast, Vancouver's actual "
-                 "temperature (in place of a forecast), BC's hydro over the past year, calendar.\n" + sources)
+                 "temperature (not a forecast), BC's hydro to three months back, calendar.\n" + sources)
 
     # What drives the flow
     cut = 1 - driver_overall["boosting"] / driver_overall["usual"]
