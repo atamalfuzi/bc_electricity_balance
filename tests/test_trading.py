@@ -102,3 +102,24 @@ def test_usual_is_the_training_average_for_the_month_and_hour():
 def test_errors_are_weighted_by_hours():
     errors = pd.DataFrame({"hours": [100, 300], "a": [10.0, 30.0]}, index=[2025, 2026])
     assert trading.weighted(errors)["a"] == 25
+
+
+def test_driver_importance_is_scored_on_held_out_years():
+    rng = np.random.default_rng(0)
+    n = 21000
+    d = pd.DataFrame({k: rng.normal(0, 1, n) for k in trading.DRIVERS})  # noise, except Bonneville's demand below
+    d["hour"] = rng.integers(0, 24, n).astype(float)
+    d["month"] = 1
+    d["year"] = np.repeat([2020, 2021, 2022], [9000, 9000, 3000])
+    # BC's water does no more than name the year, and each year has its own level
+    d["bc_water"] = d.year.map({2020: 80.0, 2021: 100.0, 2022: 120.0}) + rng.normal(0, 0.1, n)
+    d["mw"] = 500 * d.bpat_demand + d.year.map({2020: 800.0, 2021: -800.0, 2022: 300.0}) + rng.normal(0, 100, n)
+    errors, imp, by_year, _ = trading.drivers(d)
+    assert imp.idxmax() == "bpat_demand"
+    assert list(by_year.index) == [2020, 2021, 2022]
+    assert np.isclose(imp["bpat_demand"], (by_year.bpat_demand * [9000, 9000, 3000]).sum() / n)  # averaged by hours
+    # Scored on the hours it was fitted to, a model looks as if it relies on an input that only names the year
+    X = list(trading.DRIVERS)
+    fitted = trading.permutation_importance(trading.boosted().fit(d[X], d.mw), d[X], d.mw, n_repeats=5, random_state=0,
+                                            scoring="neg_mean_absolute_error").importances_mean[X.index("bc_water")]
+    assert fitted > 100 and abs(imp["bc_water"]) < 1

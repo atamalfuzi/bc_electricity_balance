@@ -200,21 +200,26 @@ def forecast(d, first=2021):
 
 
 def drivers(d):
-    """Gradient boosting on same-hour conditions only: its error with each year held out against the usual for the
-    month and hour, then a fit to all hours read with permutation importance and partial dependence."""
+    """Gradient boosting on same-hour conditions only. With each year held out: its error against the usual for the
+    month and hour, and permutation importance on that year's hours, by year and averaged over the years by their
+    hours. Then a fit to all hours read with partial dependence, which shows the fit's shape and scores nothing."""
     X = list(DRIVERS)
-    errors = []
+    errors, by_year = [], {}
     for y in sorted(d.year.unique()):
         train, test = d[d.year != y], d[d.year == y]
+        model = boosted().fit(train[X], train.mw)
         errors.append({"year": y, "hours": len(test), "usual": np.mean(np.abs(test.mw - usual(train, test))),
-                       "boosting": np.mean(np.abs(test.mw - boosted().fit(train[X], train.mw).predict(test[X])))})
+                       "boosting": np.mean(np.abs(test.mw - model.predict(test[X])))})
+        by_year[y] = permutation_importance(model, test[X], test.mw, scoring="neg_mean_absolute_error", n_repeats=5,
+                                            random_state=0).importances_mean
+    errors = pd.DataFrame(errors).set_index("year")
+    by_year = pd.DataFrame(by_year, index=X).T.rename_axis("year")
+    imp = weighted(by_year.assign(hours=errors.hours)).sort_values()
     model = boosted().fit(d[X], d.mw)
     sample = d.sample(20000, random_state=0)
-    imp = permutation_importance(model, sample[X], sample.mw, scoring="neg_mean_absolute_error", n_repeats=5,
-                                 random_state=0)
     pdp = {k: partial_dependence(model, sample[X], [k], grid_resolution=40, percentiles=(0.02, 0.98))
            for k in ("bc_water", "bpat_demand", "hour", "temperature")}
-    return pd.DataFrame(errors).set_index("year"), pd.Series(imp.importances_mean, index=X).sort_values(), pdp
+    return errors, imp, by_year, pdp
 
 
 def site_data(f, label, fraser):
@@ -250,7 +255,7 @@ def main():
     d = frame(f, bpat(), b, temperature)
     errors, held = forecast(d)
     overall = weighted(errors)
-    driver_errors, imp, pdp = drivers(d)
+    driver_errors, imp, imp_by_year, pdp = drivers(d)
     driver_overall = weighted(driver_errors)
 
     share.round(3).to_csv(balance.OUTPUT / "patterns_by_year.csv")
@@ -259,7 +264,8 @@ def main():
         "week_starting").to_csv(balance.OUTPUT / "import_regime.csv")
     runs.to_csv(balance.OUTPUT / "import_spells.csv", index=False)
     errors.round(1).to_csv(balance.OUTPUT / "flow_forecast_errors.csv")
-    imp.round(1).rename("extra_error_mw").rename_axis("input").to_csv(balance.OUTPUT / "flow_drivers.csv")
+    pd.DataFrame({"extra_error_mw": imp, "lowest_year_mw": imp_by_year.min(), "highest_year_mw": imp_by_year.max()}
+                 ).loc[imp.index].round(1).rename_axis("input").to_csv(balance.OUTPUT / "flow_drivers.csv")
     (balance.OUTPUT / "balance-data.js").write_text(site_data(f, label, rivers.annual_mean(rivers.river(rivers.FRASER))),
                                                     encoding="utf-8")
     print(f"{len(p)} days, {p.index.min():%Y-%m-%d} to {p.index.max():%Y-%m-%d}")
@@ -276,7 +282,8 @@ def main():
     print("Day-ahead mean absolute error (MW), trained on earlier years:\n", errors.round(0).to_string())
     print("Overall:", overall.round(0).to_dict())
     print("Same-hour model, each year held out:", driver_overall.round(0).to_dict())
-    print("Permutation importance (MW of extra error):", imp.round(0).to_dict())
+    print("Permutation importance on held-out years (MW of extra error):", imp.round(0).to_dict())
+    print(imp_by_year[imp.index[::-1]].round(0).to_string())
     for k, r in pdp.items():
         g, a = r["grid_values"][0], r["average"][0]
         print(f"  {k}: {g[0]:.0f} -> {a[0]:.0f} MW, {g[-1]:.0f} -> {a[-1]:.0f} MW")
@@ -399,7 +406,7 @@ def main():
     ax = fig.add_subplot(gs[:, 0])
     ax.barh([DRIVERS[k] for k in imp.index], imp, color=BLUE)
     ax.set_xlabel("Extra error when shuffled, MW")
-    ax.set_title("What the model relies on")
+    ax.set_title("In years held out")
     ax.tick_params(axis="y", labelsize=9)
     units = {"bc_water": "% of 2013-2022 average", "bpat_demand": "MW", "hour": "Pacific hour beginning",
              "temperature": "°C"}
@@ -413,11 +420,11 @@ def main():
         if i % 2 == 0:
             a.set_ylabel("MW into BC", fontsize=9)
     balance.save(fig, "flow_drivers.png",
-                 "BC's own water decides the direction of trade more than any condition across the border",
-                 "Gradient boosting on same-hour conditions. Right: partial dependence, the model's average flow as one "
-                 "input changes and the rest stay as observed",
-                 f"Importance on the fitted hours. Held out by year, the model beats the usual for the month and hour by "
-                 f"only {cut:.0%}; prices and reservoir plans are not in open data.\n" + sources)
+                 "In years held out, no single condition accounts for much of the hourly flow",
+                 "Gradient boosting on same-hour conditions. Left: each input shuffled within the year held out. "
+                 "Right: partial dependence of a fit to all hours",
+                 f"Importance averaged over the held-out years. Held out by year, the model beats the usual for the month "
+                 f"and hour by only {cut:.0%}; prices and reservoir plans are not in open data.\n" + sources)
 
 
 if __name__ == "__main__":
