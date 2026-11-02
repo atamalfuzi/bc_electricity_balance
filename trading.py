@@ -155,7 +155,7 @@ def frame(f, bp, b, temperature):
     angle = 2 * np.pi * d.start.dt.day_of_year / 365.25
     d = d.assign(bc_water=water.reindex(month).to_numpy(),
                  temperature=temperature.reindex(d.start.dt.normalize()).to_numpy(),
-                 hour=d.start.dt.hour.astype(float), weekday=d.start.dt.weekday.astype(float), month=d.start.dt.month,
+                 hour=d.start.dt.hour.astype(float), weekday=d.start.dt.day_of_week.astype(float), month=d.start.dt.month,
                  season_sin=np.sin(angle), season_cos=np.cos(angle), year=d.start.dt.year)
     return day_ahead_inputs(d).dropna(subset=["mw", "bpat_hydro", "bpat_wind", "bpat_demand", "bc_water", "temperature"])
 
