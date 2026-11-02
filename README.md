@@ -180,7 +180,7 @@ python trading.py
 python forecast.py
 ```
 
-Run them from the repository folder, in this order. The first run downloads about 110 MB into `data/`, most of it the current half-year of EIA's two hourly files; later runs reuse those files (delete them to download again). `balance.py` and `rivers.py` take seconds once the data are in, `trading.py` about a minute and `forecast.py` about five, most of it the forecast backtest. They write the charts to `figures/` and the tables to `output/`, and print the estimates.
+Run them from the repository folder, in this order. The first run downloads about 110 MB into `data/`, most of it the current half-year of EIA's two hourly files; later runs reuse those files (delete them to download again). `balance.py` and `rivers.py` take seconds once the data are in, `trading.py` up to about a minute and `forecast.py` one to three, most of it the forecast backtest. They write the charts to `figures/` and the tables to `output/`, and print the estimates.
 
 To run the tests: `pip install -r requirements-dev.txt`, then `pytest`. They need no downloads.
 

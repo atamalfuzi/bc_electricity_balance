@@ -4,7 +4,7 @@ since December 2014 using only the data before it. Prediction ranges come from t
 prediction), and their coverage is checked as it would have run. Also 90% ranges for the weather adjustment of each
 year's demand.
 
-Run from the repository folder, after balance.py: python forecast.py (about five minutes)
+Run from the repository folder, after balance.py: python forecast.py (one to three minutes)
 """
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
