@@ -82,7 +82,7 @@ The results below are as of October 2026 (data through July 2026).
 
 - **Monthly demand can be forecast to within 3.1% a month ahead and 3.8% six months ahead.** Tested from every month since December 2014 using only the data before it, a seasonal ARIMA with heating and cooling degree days (normal weather assumed for the months ahead) beats exponential smoothing (3.6–5.0%) and the same month last year (5.0–5.3%). Its own 80% and 95% ranges held only 66% and 85% of outcomes, because they treat the weather ahead as known. Ranges set from its past errors (conformal prediction) held 81% and 96% when built only from errors known at the time.
 - **Demand has grown two thirds since 1980, and weather explains little of it.** Weather-normalised demand rose from 42.3 TWh in 1980 to 69.1 TWh in 2007, fell to about 61 TWh by 2014 and rose again to 70.2 TWh in 2025. Weather moved any single year by at most 1.2 TWh, and its effect is clear of zero (90% range) in most years.
-- **Demand responds three times as much to a cold month as in 1980.** A month that is one degree colder every day at all four airports now adds about 143 MW of average load (90% band 129–158), against 44 MW in 1980 (25–62), while demand itself grew 1.7 times. A degree hotter adds about 455 MW (355–556) in 2025, up from about 210 MW around 2000; before the mid-1990s, when hot months were rare, the cooling estimate is imprecise, and even negative in the early 1980s. Both changes are statistically clear (likelihood-ratio tests, p < 0.001). The data cannot show the cause; electric heating, heat pumps and air conditioning are the obvious candidates.
+- **Demand responds three times as much to a cold month as in 1980.** A month that is one degree colder every day at all four airports now adds about 143 MW of average load (90% band 129–158), against 44 MW in 1980 (25–62), while demand itself grew 1.7 times. A degree hotter adds about 455 MW (355–556) in 2025, up from about 210 MW around 2000; before the mid-1990s, when hot months were rare, the cooling estimate is imprecise, and even negative in the early 1980s. Likelihood-ratio tests reject a constant effect for each, heating and cooling (p < 0.001 for both); they test that the effect moved over time, not its direction or size. The data cannot show the cause; electric heating, heat pumps and air conditioning are the obvious candidates.
 
 ## Method
 
@@ -121,7 +121,7 @@ All estimates are in [`output/`](output):
 | [`drought.csv`](output/drought.csv) | The import swing |
 | [`trade.csv`](output/trade.csv) | Trade with the United States |
 | [`flows_by_year.csv`](output/flows_by_year.csv), [`flows_by_hour.csv`](output/flows_by_hour.csv) | Hourly flows by year and by hour of the day |
-| [`temperature_effect.csv`](output/temperature_effect.csv) | The yearly temperature effects |
+| [`temperature_effect.csv`](output/temperature_effect.csv), [`temperature_tests.csv`](output/temperature_tests.csv) | The yearly temperature effects, and the tests of whether they moved |
 | [`rivers.csv`](output/rivers.csv) | River flows and the inflow index |
 | [`water_to_power.csv`](output/water_to_power.csv), [`low_water.csv`](output/low_water.csv) | The inflow model |
 | [`patterns_by_year.csv`](output/patterns_by_year.csv), [`pattern_profiles.csv`](output/pattern_profiles.csv) | The kinds of trading day |

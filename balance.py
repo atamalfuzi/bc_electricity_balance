@@ -358,6 +358,16 @@ def temperature_effect(d):
     return pd.concat(out, axis=1), fit
 
 
+def constant_effect_test(kalman, name):
+    """Likelihood-ratio test of an effect ("heating" or "cooling") staying constant, so its shock variance is zero:
+    the statistic and its p-value. The constrained fit starts from the full one, because from the default start it can
+    stop at a worse optimum and overstate the statistic."""
+    start = np.delete(kalman.params, kalman.model.param_names.index(name))
+    constant = kalman.model.fit_constrained({name: 0.0}, start_params=start, disp=False, maxiter=2000)
+    lr = max(2 * (kalman.llf - constant.llf), 0)
+    return {"lr": lr, "p": 0.5 * stats.chi2.sf(lr, 1)}  # the variance is on the boundary under the null
+
+
 # Hourly flows ----
 FLOWS_BASELINE = (2018, 2022)  # the full years before the drought
 EVENING, OVERNIGHT = range(17, 21), range(0, 6)  # hours beginning 5-9 pm and midnight-6 am, Pacific time
@@ -433,9 +443,7 @@ def main():
     cer_month = monthly_trade.import_gwh - monthly_trade.export_gwh
     check = pd.concat({"eia": eia_month, "cer": cer_month}, axis=1).dropna()
     effect, kalman = temperature_effect(d)
-    constant = kalman.model.fit_constrained({"heating": 0.0}, disp=False, maxiter=2000)
-    lr = max(2 * (kalman.llf - constant.llf), 0)
-    p_heating = 0.5 * stats.chi2.sf(lr, 1)  # the variance is on the boundary under the null
+    tests = pd.DataFrame({name: constant_effect_test(kalman, name) for name in ("heating", "cooling")}).T
 
     annual.round(2).to_csv(OUTPUT / "annual.csv")
     parts.round(2).to_csv(OUTPUT / "drought.csv")
@@ -444,7 +452,8 @@ def main():
     by_hour.round(1).to_csv(OUTPUT / "flows_by_hour.csv")
     effect.set_axis([f"{a}_{b}" for a, b in effect.columns], axis=1).rename_axis("year").round(1).to_csv(
         OUTPUT / "temperature_effect.csv")
-    periods = fit.params.filter(regex="^(hdd|cdd)_")
+    tests.rename_axis("effect").to_csv(OUTPUT / "temperature_tests.csv", float_format="%.3g")
+    periods =fit.params.filter(regex="^(hdd|cdd)_")
     print(f"Demand model R2 {fit.rsquared:.3f}; heating and cooling MW per degree by period:")
     print(pd.DataFrame({"effect": periods, "se": fit.bse[periods.index]}).round(0).to_string())
     print(annual[["demand", "normalised", "weather", "hydro", "net_imports"]].round(1).to_string())
@@ -452,7 +461,8 @@ def main():
     print(t.loc[2019:, ["export_twh", "import_twh", "export_value", "import_value", "export_price",
                         "import_price", "net_value"]].round(1).to_string())
     print(effect.loc[[1980, 1990, 2000, 2010, 2020, effect.index.max()]].round(0).to_string())
-    print(f"Heating effect constant over time? LR {lr:.1f}, p = {p_heating:.2g}")
+    for name, r in tests.iterrows():
+        print(f"{name.capitalize()} effect constant over time? LR {r.lr:.1f}, p = {r.p:.2g}")
     print(annual[["hydro_capacity_mw", "hydro_capacity_factor", "thermal_capacity_factor", "fossil_twh"]]
           .loc[2016:].round(2).to_string())
     print(by_year.round(2).to_string())
@@ -558,13 +568,14 @@ def main():
     axes[0].set_ylabel("MW of average load per degree")
     axes[0].legend(loc="upper left", fontsize=10)
     h = effect["heating", "effect"]
-    p_text = "< 0.001" if p_heating < 0.001 else f"= {p_heating:.3f}"
+    p_text = {k: "< 0.001" if p < 0.001 else f"= {p:.3f}" for k, p in tests.p.items()}
     save(fig, "temperature_effect.png",
          f"A degree colder now adds about {h[last]:-.0f} MW to BC's demand, around {h[last] / h[first]:.0f} times as "
          f"much as in {first}",
          "Average load added by a month that is one degree colder (or hotter) every day at all four airports, "
          "estimated with a Kalman filter",
-         f"Test of change over time (heating): p {p_text}. Airports: Vancouver, Victoria, Kamloops, Prince George.\n"
+         f"Tests of change over time: heating p {p_text['heating']}, cooling p {p_text['cooling']}. "
+         "Airports: Vancouver, Victoria, Kamloops, Prince George.\n"
          + SOURCE)
 
     # How hard the hydro fleet ran, and installed capacity

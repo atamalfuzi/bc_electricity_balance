@@ -223,3 +223,6 @@ def test_time_varying_model_recovers_a_drifting_heating_effect():
     estimate = pd.Series(fit.smoothed_state[2], index=months)
     decade_error = (estimate - true_effect).groupby(months.year // 10).mean().abs()
     assert decade_error.max() < 15, decade_error
+    # Only the heating effect drifts here, so only its test should reject a constant effect
+    assert balance.constant_effect_test(fit, "heating")["p"] < 0.001
+    assert balance.constant_effect_test(fit, "cooling")["p"] > 0.05
