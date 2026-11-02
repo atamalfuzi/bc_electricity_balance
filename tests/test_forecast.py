@@ -21,7 +21,7 @@ def test_models_forecast_six_months_with_ordered_ranges():
     d = monthly_load()
     y = d.load
     ahead = pd.period_range("2021-01", periods=6, freq="M")
-    out = forecast.models(y, d[["hdd", "cdd"]], forecast.normal_weather(d, ahead))
+    out = forecast.models(y, d[["hdd", "cdd"]], forecast.normal_weather(d, y.index[-1], ahead))
     for name in (forecast.BEST, "Exponential smoothing"):
         f = out[name]
         assert list(f.index) == list(ahead)
@@ -29,6 +29,25 @@ def test_models_forecast_six_months_with_ordered_ranges():
             and (f.high_80 < f.high_95).all()
         assert (f["mean"] / y.iloc[-12:-6].to_numpy() - 1).abs().max() < 0.1  # close to a year before
     assert np.allclose(out["Same month last year"]["mean"], y.loc["2020-01":"2020-06"])
+
+
+def test_normal_weather_averages_the_30_years_to_the_origin_and_no_later():
+    months = pd.period_range("1980-01", "2026-12", freq="M")
+    d = pd.DataFrame({"hdd": months.year.astype(float), "cdd": 1.0 * months.month}, index=months)
+    origin, ahead = pd.Period("2014-12", "M"), pd.period_range("2015-01", periods=6, freq="M")
+    normal = forecast.normal_weather(d, origin, ahead)
+    assert list(normal.index) == list(ahead)
+    assert np.allclose(normal.hdd, np.mean(range(1985, 2015)))  # 1985 to 2014: the years before and after don't count
+    assert np.allclose(normal.cdd, ahead.month)
+    later = d.copy()
+    later.loc[origin + 1:, ["hdd", "cdd"]] = 1e6  # no future month leaks in
+    earlier = d.copy()
+    earlier.loc[:origin - 360, ["hdd", "cdd"]] = 1e6  # nor one more than 30 years back
+    assert normal.equals(forecast.normal_weather(later, origin, ahead))
+    assert normal.equals(forecast.normal_weather(earlier, origin, ahead))
+    # An origin part-way through a year still has 30 of each calendar month
+    assert np.allclose(forecast.normal_weather(d, pd.Period("2020-03", "M"), pd.period_range("2020-04", periods=1, freq="M")).hdd,
+                       np.mean(range(1990, 2020)))
 
 
 def test_conformal_ranges_cover_as_stated_on_steady_errors():

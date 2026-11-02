@@ -39,10 +39,10 @@ def models(y, X, future_X, steps=H):
             {BEST: arima, "Exponential smoothing": ets, "Same month last year": last_year}.items()}
 
 
-def normal_weather(d, months):
-    """The 1991-2020 average heating and cooling degrees per day for each month."""
-    normal = d.groupby(d.index.month)[["hdd_normal", "cdd_normal"]].first().set_axis(["hdd", "cdd"], axis=1)
-    return normal.reindex(months.month).set_axis(months)
+def normal_weather(d, origin, months):
+    """Each month's average heating and cooling degrees per day over the 30 years to the origin."""
+    past = d.loc[origin - 359:origin, ["hdd", "cdd"]]
+    return past.groupby(past.index.month).mean().reindex(months.month).set_axis(months)
 
 
 def backtest(d):
@@ -52,7 +52,7 @@ def backtest(d):
     for origin in pd.period_range(FIRST_ORIGIN, y_all.index[-1] - 1, freq="M"):
         y = y_all.loc[:origin]
         ahead = pd.period_range(origin + 1, periods=H, freq="M")
-        for name, f in models(y, d.loc[y.index, ["hdd", "cdd"]], normal_weather(d, ahead)).items():
+        for name, f in models(y, d.loc[y.index, ["hdd", "cdd"]], normal_weather(d, origin, ahead)).items():
             for step, (month, r) in enumerate(f.iterrows(), start=1):
                 if month in y_all.index:
                     rows.append({"origin": origin, "month": month, "horizon": step, "model": name,
@@ -102,7 +102,7 @@ def main():
     cover, widths = conformal(bt, BEST)
     y = d.load.loc[FIT_FROM:]
     ahead = pd.period_range(y.index[-1] + 1, periods=H, freq="M")
-    mean = gwh(models(y, d.loc[y.index, ["hdd", "cdd"]], normal_weather(d, ahead))[BEST]["mean"])
+    mean = gwh(models(y, d.loc[y.index, ["hdd", "cdd"]], normal_weather(d, y.index[-1], ahead))[BEST]["mean"])
     fan = pd.DataFrame({"mean": mean, **{f"{q}_{a}": mean * (1 + s * widths[a].to_numpy())
                                          for a in (80, 95) for q, s in (("low", -1), ("high", 1))}})
     ranges = weather_ranges(d, balance.demand_model(d))
