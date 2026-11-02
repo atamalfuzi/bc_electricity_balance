@@ -67,7 +67,8 @@ def inflow_model(annual, inflow):
 
 def low_water(fit, d, annual, years=(2023, 2024), baseline=balance.BASELINE):
     """For each drought year, against the baseline average: the fall in hydro output, the part the low inflows
-    explain (output with normal inflows, all else as it was, with a 90% range) and the rise in net imports."""
+    explain (output with normal inflows, all else as it was, with a 90% range) and the rise in net imports. `unexplained`
+    is the model's residual, actual output minus the fit at that year's inflows and demand, not the first two's gap."""
     base = annual.loc[baseline[0]:baseline[1]].mean()
     rows = {}
     for y in years:
