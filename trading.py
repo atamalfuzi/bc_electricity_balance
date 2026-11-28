@@ -226,13 +226,12 @@ def drivers(d):
     return errors, imp, by_year, pdp
 
 
-def site_data(f, label, fraser):
+def site_data(f, p, label, fraser):
     """The data behind the write-up's interactive charts, as a script (the site allows its own scripts but not
     fetching data files): weekly average flow by hour, each day's kind and average flow, and the Fraser's years."""
     start = balance.hour_start(f)
     heat = f.mw.groupby([start.dt.to_period("W-SUN").dt.start_time, start.dt.hour]).mean().unstack()
     heat = heat.dropna(thresh=20).round(0)
-    p = daily_profiles(f)
     days = pd.date_range(p.index.min(), p.index.max())
     kind, mean = label.reindex(days), p.mean(axis=1).reindex(days).round(0)
     data = {"heat": {"weeks": [w.strftime("%Y-%m-%d") for w in heat.index],
@@ -270,7 +269,7 @@ def main():
     errors.round(1).to_csv(balance.OUTPUT / "flow_forecast_errors.csv")
     pd.DataFrame({"extra_error_mw": imp, "lowest_year_mw": imp_by_year.min(), "highest_year_mw": imp_by_year.max()}
                  ).loc[imp.index].round(1).rename_axis("input").to_csv(balance.OUTPUT / "flow_drivers.csv")
-    (balance.OUTPUT / "balance-data.js").write_text(site_data(f, label, rivers.annual_mean(rivers.river(rivers.FRASER))),
+    (balance.OUTPUT / "balance-data.js").write_text(site_data(f, p, label, rivers.annual_mean(rivers.river(rivers.FRASER))),
                                                     encoding="utf-8")
     print(f"{len(p)} days, {p.index.min():%Y-%m-%d} to {p.index.max():%Y-%m-%d}")
     print("Silhouette by k:", {k: round(v, 3) for k, v in silhouette.items()},

@@ -78,15 +78,15 @@ def conformal(bt, model, levels=(80, 95), warmup=24):
 def weather_ranges(d, fit):
     """Each full year's weather effect (actual minus weather-normalised demand, TWh) with a 90% range from the
     demand model's Newey-West covariance."""
-    cols = balance.weather_columns(d).columns
-    gap = balance.weather_columns(d) - balance.weather_columns(d.assign(hdd=d.hdd_normal, cdd=d.cdd_normal))
+    actual = balance.weather_columns(d)
+    gap = actual - balance.weather_columns(d.assign(hdd=d.hdd_normal, cdd=d.cdd_normal))
     gap = gap.mul(24 * d.index.days_in_month / 1e6, axis=0)  # MW for a month to TWh
-    cov = fit.cov_params().loc[cols, cols]
+    cov = fit.cov_params().loc[actual.columns, actual.columns]
     rows = {}
     for year, g in gap.groupby(d.index.year):
         if g.notna().all(axis=1).sum() == 12:
             w = g.sum()
-            effect, se = float(w @ fit.params[cols]), float(np.sqrt(w @ cov @ w))
+            effect, se = float(w @ fit.params[actual.columns]), float(np.sqrt(w @ cov @ w))
             rows[year] = {"weather_twh": effect, "low_90": effect - 1.645 * se, "high_90": effect + 1.645 * se}
     return pd.DataFrame(rows).T.rename_axis("year")
 

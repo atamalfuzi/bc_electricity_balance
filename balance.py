@@ -248,9 +248,10 @@ def demand_model(d):
 
 def normalised(d, fit):
     """Average load as if each month had its 1991-2020 normal weather, using the period's effects."""
-    actual = weather_columns(d) @ fit.params[weather_columns(d).columns]
-    normal = weather_columns(d.assign(hdd=d.hdd_normal, cdd=d.cdd_normal)) @ fit.params[weather_columns(d).columns]
-    return d.load - actual + normal
+    actual = weather_columns(d)
+    params = fit.params[actual.columns]
+    normal = weather_columns(d.assign(hdd=d.hdd_normal, cdd=d.cdd_normal))
+    return d.load - actual @ params + normal @ params
 
 
 def gwh(mw):
